@@ -29,6 +29,7 @@ def main(args):
         specs[spec["shortName"]] = spec["apiKey"]
 
     for archive in archives:
+        print(f"Uploading {archive}")
         archive_short = archive.split(".")[0]
 
         if archive_short in specs:

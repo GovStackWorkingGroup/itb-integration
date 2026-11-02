@@ -37,6 +37,11 @@ def req_as_test(requirement: dict, *, id: str, name: str):
         required="true"
         desc="Select your fulfillment status"
       />
+      <request
+        name="comment"
+        required="false"
+        desc="Comments"
+      />
     </interact>
     <verify handler="ExpressionValidator" desc="Validate test result">
       <input name="expression">${interact_id}{{fulfillment}} = "true"</input>
