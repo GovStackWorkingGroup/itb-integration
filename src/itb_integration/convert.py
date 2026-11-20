@@ -31,7 +31,7 @@ def req_as_test(requirement: dict, *, id: str, name: str):
     <interact id="{interact_id}" inputTitle="{requirement["title"]}">
       <request
         name="fulfillment"
-        inputType="SELECT_SINGLE"
+        inputType="RADIO_BUTTON"
         options="true,false"
         optionLabels="Fulfilled,Not Fulfilled"
         required="true"
