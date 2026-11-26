@@ -2,6 +2,7 @@ import os
 import sys
 import argparse
 from pathlib import Path
+from pprint import pprint
 
 import requests
 
@@ -56,7 +57,7 @@ def main(args):
         }, files={
             "testSuite": open(args.path / archive, "rb"),
         })
-        print(res.text)
+        pprint(res.json())
         res.raise_for_status()
 
 

@@ -7,12 +7,13 @@ from zipfile import ZipFile
 from tempfile import TemporaryDirectory
 
 from yaml import load as load_yaml, Loader
+from markdown import markdown
 
 
 def req_as_test(requirement: dict, *, id: str, name: str):
     optional = "true" if requirement["level"] != "REQUIRED" else "false"
-
     interact_id = id.replace(":", '_') + '_interact'
+    rich_description = markdown(requirement.get("content", ""))
 
     return f"""<?xml version="1.0" encoding="UTF-8"?>
 <testcase
@@ -22,13 +23,18 @@ def req_as_test(requirement: dict, *, id: str, name: str):
 >
   <metadata>
     <gitb:name>{requirement["title"]}</gitb:name>
+    <gitb:documentation><![CDATA[{rich_description}]]></gitb:documentation>
     <gitb:version>1.0</gitb:version>
   </metadata>
+  <imports>
+    <artifact name="richDescription">resources/{id}.html</artifact>
+  </imports>
   <actors>
     <gitb:actor id="Provider" role="SUT"/>
   </actors>
   <steps>
     <interact id="{interact_id}" inputTitle="{requirement["title"]}">
+      <instruct forceDisplay="true" showControls="false" mimeType="text/html">$richDescription</instruct>
       <request
         name="fulfillment"
         inputType="RADIO_BUTTON"
@@ -101,6 +107,9 @@ def zip_functionality(path, *, id=None, name=None, description=None, output=None
             with open(path / (case_id + ".xml"), "w") as casefile:
                 casefile.write(test_case_data)
 
+            with open(path / (case_id + ".html"), "w") as docfile:
+                docfile.write(markdown(requirement.get("content", "")))
+
         func_id = data["id"]
 
         # test suite file
@@ -116,6 +125,7 @@ def zip_functionality(path, *, id=None, name=None, description=None, output=None
 
             for id in ids:
                 zipfile.write(path / (id + ".xml"), arcname=f"testCases/{id}.xml")
+                zipfile.write(path / (id + ".html"), arcname=f"resources/{id}.html")
 
 
 def main(args):

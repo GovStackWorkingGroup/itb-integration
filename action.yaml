@@ -27,7 +27,7 @@ runs:
         python-version: "3.14"
     - name: Install dependencies
       shell: bash
-      run: pip install pyyaml requests
+      run: pip install pyyaml requests markdown
     - name: Convert to ITB format
       shell: bash
       env:
