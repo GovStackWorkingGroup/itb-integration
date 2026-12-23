@@ -8,8 +8,6 @@ import requests
 
 
 def main(args):
-    archives = filter(lambda x: x.endswith(".zip"), os.listdir(args.path))
-
     group_key = os.getenv("ITB_GROUP_KEY")
     org_key = os.getenv("ITB_ORG_KEY")
     domain_key = os.getenv("ITB_DOMAIN_KEY")
@@ -18,47 +16,72 @@ def main(args):
         print("Please set all of ITB_ORG_KEY, ITB_GROUP_KEY and ITB_DOMAIN_KEY env vars")
         sys.exit(1)
 
+    # These are all the extensions + core
+    specs = [
+        f"extensions/{d}"
+        for d in os.listdir(args.path / "extensions")
+    ] + ["core"]
+
+    # List specs of the group, they map to either "core" or one extension. Will
+    # be used later to check for existence
     res = requests.get(f"{args.url}/group/{group_key}/specifications", headers={
         "ITB-API-KEY": org_key,
     })
 
     res.raise_for_status()
 
-    specs = dict()
+    core_or_ext = dict()
 
     for spec in res.json():
-        specs[spec["shortName"]] = spec["apiKey"]
+        core_or_ext[spec["shortName"]] = spec["apiKey"]
 
-    for archive in archives:
-        print(f"Uploading {archive}")
-        archive_short = archive.split(".")[0]
+    # Iterate core and extensions and create accordingly
+    for spec in specs:
+        spec_fqn = spec.replace("/", "-")
 
-        if archive_short in specs:
+        if spec_fqn in core_or_ext:
             # This archive was already created in ITB, replace it
-            spec_key = specs[archive_short]
+            spec_key = core_or_ext[spec_fqn]
+            print(f"Reusing spec {spec_fqn}")
         else:
+            print(f"Creating spec {spec_fqn}")
             # Create the specification in ITB
             res = requests.put(f"{args.url}/specification", headers={
                 "ITB-API-KEY": org_key,
             }, json={
-                "shortName": archive_short,
-                "fullName": archive_short,
+                "shortName": spec_fqn,
+                "fullName": spec_fqn,
                 "group": group_key,
                 "domain": domain_key,
             })
-            spec_key = res.json()["apiKey"]
             res.raise_for_status()
-        # Then upload the file
-        res = requests.post(f"{args.url}/testsuite/deploy", headers={
-            "ITB-API-KEY": org_key,
-        }, data={
-            "specification": spec_key,
-            "updateSpecification": True,
-        }, files={
-            "testSuite": open(args.path / archive, "rb"),
-        })
-        pprint(res.json())
-        res.raise_for_status()
+            spec_key = res.json()["apiKey"]
+            core_or_ext[spec_fqn] = spec_key
+
+    # Now upload the functionalities to every spec
+    for spec in specs:
+        spec_fqn = spec.replace("/", "-")
+        archives = filter(lambda x: x.endswith(".zip"), os.listdir(args.path / spec))
+        print(f"\nFilling spec {spec}")
+
+        for archive in archives:
+            print(f"Uploading {archive}")
+            archive_short = archive.split(".")[0]
+
+            # Then upload the file
+            res = requests.post(f"{args.url}/testsuite/deploy", headers={
+                "ITB-API-KEY": org_key,
+            }, data={
+                "specification": core_or_ext[spec_fqn],
+                "updateSpecification": True,
+            }, files={
+                "testSuite": open(args.path / spec / archive, "rb"),
+            })
+            try:
+                res.raise_for_status()
+            except Exception as e:
+                pprint(res.json())
+                raise e
 
 
 def cli():

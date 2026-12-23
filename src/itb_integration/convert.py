@@ -105,7 +105,7 @@ def zip_functionality(path, *, core_or_ext, func_id, bb_id, name=None, descripti
         # test cases
         for i, requirement in enumerate(data["requirements"]):
             index = i + 1
-            case_id = f"{bb_id}:{core_or_ext}:{func_id}:{index:02d}"
+            case_id = f"{bb_id}:{core_or_ext.replace("/", "-")}:{func_id}:{index:02d}"
             ids.append(case_id)
             test_case_data = req_as_test(
                 requirement,
@@ -120,7 +120,12 @@ def zip_functionality(path, *, core_or_ext, func_id, bb_id, name=None, descripti
                 docfile.write(markdown(requirement.get("content", "")))
 
         # test suite file
-        suite_data = make_suite(id=f"{bb_id}:{core_or_ext}:{func_id}", name=name, description=description, ids=ids)
+        suite_data = make_suite(
+            id=f"{bb_id}:{core_or_ext.replace("/", "-")}:{func_id}",
+            name=data["title"],
+            description=data["description"],
+            ids=ids,
+        )
         with open(path / "testSuite.xml", "w") as suitefile:
             suitefile.write(suite_data)
 
@@ -143,23 +148,23 @@ def main(args):
         metadata = load_yaml(metadatafile, Loader=Loader)
 
     # Core and extensions in one go
-    all = [
+    specs = [
         f"extensions/{d}"
         for d in os.listdir(args.path / "modules/extensions")
     ] + ["core"]
 
-    for thing in all:
+    for spec in specs:
         functionalities = filter(
             lambda dir: dir.endswith(".md"),
-            os.listdir(args.path / "modules" / thing / "functionalities")
+            os.listdir(args.path / "modules" / spec / "functionalities")
         )
 
         for file in functionalities:
             zip_functionality(
-                args.path / "modules" / thing / "functionalities" / file,
+                args.path / "modules" / spec / "functionalities" / file,
                 bb_id=metadata["urn"],
                 func_id=file.split('.')[0],
-                core_or_ext=thing,
+                core_or_ext=spec,
                 name=metadata["name"],
                 description=metadata["abstract"],
                 output=args.output,
