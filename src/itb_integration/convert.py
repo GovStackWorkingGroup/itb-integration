@@ -22,7 +22,7 @@ def req_as_test(requirement: dict, *, id: str, name: str):
   optional="{optional}"
 >
   <metadata>
-    <gitb:name>{requirement["statement"]}</gitb:name>
+    <gitb:name>{requirement["statement"][:254]}</gitb:name>
     <gitb:documentation><![CDATA[{rich_description}]]></gitb:documentation>
     <gitb:version>1.0</gitb:version>
   </metadata>
