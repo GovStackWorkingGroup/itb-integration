@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 import os
-import sys
 import argparse
+import tempfile
 from pathlib import Path
 from zipfile import ZipFile
 from tempfile import TemporaryDirectory
@@ -13,7 +13,7 @@ from markdown import markdown
 def req_as_test(requirement: dict, *, id: str, name: str):
     optional = "true" if requirement["level"] != "REQUIRED" else "false"
     interact_id = id.replace(":", '_') + '_interact'
-    rich_description = markdown(requirement.get("content", ""))
+    rich_description = markdown(requirement.get("documentation") or "")
 
     return f"""<?xml version="1.0" encoding="UTF-8"?>
 <testcase
@@ -22,7 +22,7 @@ def req_as_test(requirement: dict, *, id: str, name: str):
   optional="{optional}"
 >
   <metadata>
-    <gitb:name>{requirement["title"]}</gitb:name>
+    <gitb:name>{requirement["statement"]}</gitb:name>
     <gitb:documentation><![CDATA[{rich_description}]]></gitb:documentation>
     <gitb:version>1.0</gitb:version>
   </metadata>
@@ -33,7 +33,7 @@ def req_as_test(requirement: dict, *, id: str, name: str):
     <gitb:actor id="Provider" role="SUT"/>
   </actors>
   <steps>
-    <interact id="{interact_id}" inputTitle="{requirement["title"]}">
+    <interact id="{interact_id}" inputTitle="{requirement["statement"]}">
       <instruct forceDisplay="true" showControls="false" mimeType="text/html">$richDescription</instruct>
       <request
         name="fulfillment"
@@ -82,11 +82,20 @@ def make_suite(*, id, name, description, ids):
 """
 
 
-def zip_functionality(path, *, id=None, name=None, description=None, output=None):
+def zip_functionality(path, *, core_or_ext, func_id, bb_id, name=None, description=None, output=None):
     """takes the path to a functionality yaml and creates the corresponding test
     suite """
-    with open(path) as yamlfile:
-        data = load_yaml(yamlfile, Loader=Loader)
+    # will keep the yaml contents
+    with tempfile.TemporaryFile(mode='w+') as tmp:
+        with open(path) as mdfile:
+            for i, line in enumerate(mdfile):
+                if line == '---\n' and i > 0:
+                    break
+                tmp.write(line)
+
+        tmp.seek(0)
+
+        data = load_yaml(tmp, Loader=Loader)
 
     with TemporaryDirectory(delete=False) as tmpdir:
         path = Path(tmpdir)
@@ -96,7 +105,7 @@ def zip_functionality(path, *, id=None, name=None, description=None, output=None
         # test cases
         for i, requirement in enumerate(data["requirements"]):
             index = i + 1
-            case_id = f"{id}:{index:02d}"
+            case_id = f"{bb_id}:{core_or_ext}:{func_id}:{index:02d}"
             ids.append(case_id)
             test_case_data = req_as_test(
                 requirement,
@@ -110,16 +119,14 @@ def zip_functionality(path, *, id=None, name=None, description=None, output=None
             with open(path / (case_id + ".html"), "w") as docfile:
                 docfile.write(markdown(requirement.get("content", "")))
 
-        func_id = data["id"]
-
         # test suite file
-        suite_data = make_suite(id=f"{id}:{func_id}", name=name, description=description, ids=ids)
+        suite_data = make_suite(id=f"{bb_id}:{core_or_ext}:{func_id}", name=name, description=description, ids=ids)
         with open(path / "testSuite.xml", "w") as suitefile:
             suitefile.write(suite_data)
 
-        os.makedirs(output, exist_ok=True)
+        os.makedirs(output / core_or_ext, exist_ok=True)
 
-        with ZipFile(output / f"{func_id}.zip", "w") as zipfile:
+        with ZipFile(output / core_or_ext / f"{func_id}.zip", "w") as zipfile:
             zipfile.write(path / "testSuite.xml", arcname="testSuite.xml")
             zipfile.mkdir("testCases")
 
@@ -129,26 +136,35 @@ def zip_functionality(path, *, id=None, name=None, description=None, output=None
 
 
 def main(args):
-    metadata_path = args.path / "metadata.yaml"
+    metadata_path = args.path / "metadata.yml"
     print(f"reading {metadata_path}")
 
     with open(metadata_path) as metadatafile:
         metadata = load_yaml(metadatafile, Loader=Loader)
 
-    functionalities = filter(
-        lambda dir: dir.endswith(".yaml"),
-        os.listdir(args.path / "functionalities")
-    )
+    # Core and extensions in one go
+    all = [
+        f"extensions/{d}"
+        for d in os.listdir(args.path / "modules/extensions")
+    ] + ["core"]
 
-    for yaml in functionalities:
-        zip_functionality(
-            args.path / "functionalities" / yaml,
-            id=metadata["urn"],
-            name=metadata["name"],
-            description=metadata["abstract"],
-            output=args.output,
+    for thing in all:
+        functionalities = filter(
+            lambda dir: dir.endswith(".md"),
+            os.listdir(args.path / "modules" / thing / "functionalities")
         )
-        print(f"\tProcessed {yaml}")
+
+        for file in functionalities:
+            zip_functionality(
+                args.path / "modules" / thing / "functionalities" / file,
+                bb_id=metadata["urn"],
+                func_id=file.split('.')[0],
+                core_or_ext=thing,
+                name=metadata["name"],
+                description=metadata["abstract"],
+                output=args.output,
+            )
+            print(f"\tProcessed {file}")
 
 
 def cli():
